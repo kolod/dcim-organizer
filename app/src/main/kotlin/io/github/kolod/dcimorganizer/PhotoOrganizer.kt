@@ -1,4 +1,4 @@
-package com.kolod.dcimorganizer
+package io.github.kolod.dcimorganizer
 
 import android.content.ContentValues
 import android.content.Context

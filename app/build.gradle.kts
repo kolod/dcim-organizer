@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.kolod.dcimorganizer"
+    namespace = "io.github.kolod.dcimorganizer"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -12,7 +12,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kolod.dcimorganizer"
+        applicationId = "io.github.kolod.dcimorganizer"
         minSdk = 33
         targetSdk = 37
         versionCode = 1

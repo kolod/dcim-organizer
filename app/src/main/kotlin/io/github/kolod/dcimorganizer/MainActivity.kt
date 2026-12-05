@@ -1,4 +1,4 @@
-package com.kolod.dcimorganizer
+package io.github.kolod.dcimorganizer
 
 import android.Manifest
 import android.content.ContentResolver
@@ -47,7 +47,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.kolod.dcimorganizer.ui.theme.DCIMOrganizerTheme
+import io.github.kolod.dcimorganizer.ui.theme.DCIMOrganizerTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
