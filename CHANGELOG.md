@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
 ### Added
 
 - The folder is chosen from the EXIF shoot date of an image (`DateTimeOriginal`, then `DateTimeDigitized`) before MediaStore's `DATE_TAKEN` and `DATE_MODIFIED`. Unset, malformed and implausible EXIF dates are ignored.

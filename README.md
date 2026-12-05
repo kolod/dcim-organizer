@@ -4,7 +4,7 @@ An Android utility that reorganizes the photos and videos in your `DCIM/` folder
 
 Free, ad-free and open source. No network access, no analytics.
 
-> **Status:** pre-release. No signed release is published yet; until then build from source (see **Build**). Once a release exists, the app can be installed and kept up to date with [Updater](https://github.com/kolod/updater).
+> **Status:** early release (0.1.x). Install the signed `dcim-organizer.apk` from the [latest release](https://github.com/kolod/dcim-organizer/releases/latest), or let [Updater](https://github.com/kolod/updater) install and update it. You can also build from source (see **Build**). Back up `DCIM/` before the first run.
 
 ## What it does
 
