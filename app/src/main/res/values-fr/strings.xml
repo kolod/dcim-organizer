@@ -10,11 +10,13 @@
 
     <plurals name="status_done">
         <item quantity="one">Terminé : %d fichier déplacé</item>
+        <item quantity="many">Terminé : %d de fichiers déplacés</item>
         <item quantity="other">Terminé : %d fichiers déplacés</item>
     </plurals>
 
     <plurals name="status_done_some_skipped">
         <item quantity="one">Terminé : %d fichier déplacé (certains ignorés)</item>
+        <item quantity="many">Terminé : %d de fichiers déplacés (certains ignorés)</item>
         <item quantity="other">Terminé : %d fichiers déplacés (certains ignorés)</item>
     </plurals>
 </resources>

@@ -10,11 +10,13 @@
 
     <plurals name="status_done">
         <item quantity="one">Listo: %d archivo movido</item>
+        <item quantity="many">Listo: %d de archivos movidos</item>
         <item quantity="other">Listo: %d archivos movidos</item>
     </plurals>
 
     <plurals name="status_done_some_skipped">
         <item quantity="one">Listo: %d archivo movido (algunos omitidos)</item>
+        <item quantity="many">Listo: %d de archivos movidos (algunos omitidos)</item>
         <item quantity="other">Listo: %d archivos movidos (algunos omitidos)</item>
     </plurals>
 </resources>

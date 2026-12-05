@@ -10,11 +10,13 @@
 
     <plurals name="status_done">
         <item quantity="one">Fatto: %d file spostato</item>
+        <item quantity="many">Fatto: %d di file spostati</item>
         <item quantity="other">Fatto: %d file spostati</item>
     </plurals>
 
     <plurals name="status_done_some_skipped">
         <item quantity="one">Fatto: %d file spostato (alcuni saltati)</item>
+        <item quantity="many">Fatto: %d di file spostati (alcuni saltati)</item>
         <item quantity="other">Fatto: %d file spostati (alcuni saltati)</item>
     </plurals>
 </resources>

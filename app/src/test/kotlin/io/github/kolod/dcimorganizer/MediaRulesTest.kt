@@ -1,23 +1,22 @@
 package io.github.kolod.dcimorganizer
 
-import io.github.kolod.dcimorganizer.PhotoOrganizer.Companion.computeTargetRelativePath
-import io.github.kolod.dcimorganizer.PhotoOrganizer.Companion.isMediaMime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * Unit tests for the pure helpers on [PhotoOrganizer].
+ * Unit tests for the pure rules in MediaRules.kt.
  *
  * These cover the parts of the organizer that are independent of the Android framework:
  * target-path computation (which timestamp wins, month padding, timezone handling) and the
- * MIME-type filter. The MediaStore-dependent parts of [PhotoOrganizer.organize] aren't
- * exercised here — they need either Robolectric or an instrumented test.
+ * MIME-type filter. The MediaStore-dependent parts of PhotoOrganizer aren't exercised here;
+ * what they decide is kept in pure functions that are tested below.
  */
-class PhotoOrganizerTest {
+class MediaRulesTest {
 
     private val utc = TimeZone.getTimeZone("UTC")
 
@@ -186,15 +185,97 @@ class PhotoOrganizerTest {
         assertFalse(isMediaMime("xvideo/mp4"))
     }
 
-    // --- OrganizeResult -------------------------------------------------------------
+    // --- parseExifYearMonth ---------------------------------------------------------
 
     @Test
-    fun `OrganizeResult equality reflects its fields`() {
-        val a = PhotoOrganizer.OrganizeResult(movedCount = 3, pendingPermissionUris = emptyList())
-        val b = PhotoOrganizer.OrganizeResult(movedCount = 3, pendingPermissionUris = emptyList())
-        val c = PhotoOrganizer.OrganizeResult(movedCount = 4, pendingPermissionUris = emptyList())
-        assertEquals(a, b)
-        assertEquals(a.hashCode(), b.hashCode())
-        assertFalse(a == c)
+    fun `exif date gives the year and month as written`() {
+        assertEquals(YearMonth(2024, 5), parseExifYearMonth("2024:05:15 13:45:09", 2026))
+    }
+
+    @Test
+    fun `exif date at 23_59 on the last day stays in its month`() {
+        // No time-zone arithmetic: the camera's own fields decide.
+        assertEquals(YearMonth(2023, 12), parseExifYearMonth("2023:12:31 23:59:59", 2026))
+    }
+
+    @Test
+    fun `exif date tolerates surrounding whitespace and a T separator`() {
+        assertEquals(YearMonth(2020, 2), parseExifYearMonth(" 2020:02:29T08:00:00", 2026))
+    }
+
+    @Test
+    fun `unset or malformed exif dates are rejected`() {
+        assertNull(parseExifYearMonth(null, 2026))
+        assertNull(parseExifYearMonth("", 2026))
+        assertNull(parseExifYearMonth("0000:00:00 00:00:00", 2026))
+        assertNull(parseExifYearMonth("2024-05-15 13:45:09", 2026))
+        assertNull(parseExifYearMonth("2024:13:01 00:00:00", 2026))
+        assertNull(parseExifYearMonth("2024:00:10 00:00:00", 2026))
+        assertNull(parseExifYearMonth("2024:05:32 00:00:00", 2026))
+        assertNull(parseExifYearMonth("not a date", 2026))
+    }
+
+    @Test
+    fun `implausible exif years are rejected`() {
+        assertNull(parseExifYearMonth("1970:01:01 00:00:00", 2026))
+        assertNull(parseExifYearMonth("1980:01:01 00:00:00", 2026))
+        assertNull(parseExifYearMonth("2031:01:01 00:00:00", 2026))
+        assertEquals(YearMonth(2027, 1), parseExifYearMonth("2027:01:01 00:00:00", 2026))
+    }
+
+    // --- resolveTargetRelativePath --------------------------------------------------
+
+    @Test
+    fun `exif date wins over DATE_TAKEN and DATE_MODIFIED`() {
+        val path = resolveTargetRelativePath(YearMonth(2019, 7), instant(2024, 5, 15), instant(2025, 1, 1), utc)
+        assertEquals("DCIM/2019/07/", path)
+    }
+
+    @Test
+    fun `without exif the MediaStore dates are used as before`() {
+        assertEquals("DCIM/2024/05/", resolveTargetRelativePath(null, instant(2024, 5, 15), instant(2025, 1, 1), utc))
+        assertEquals("DCIM/2025/01/", resolveTargetRelativePath(null, 0L, instant(2025, 1, 1), utc))
+    }
+
+    @Test
+    fun `target path pads the month`() {
+        assertEquals("DCIM/2024/03/", targetRelativePath(YearMonth(2024, 3)))
+        assertEquals("DCIM/2024/11/", targetRelativePath(YearMonth(2024, 11)))
+    }
+
+    // --- judgeMove: a photo is moved or stays, never lost ---------------------------
+
+    private val from = "DCIM/Camera/"
+    private val to = "DCIM/2024/05/"
+
+    @Test
+    fun `an intact file at the target is moved`() {
+        assertEquals(MoveVerdict.Moved, judgeMove(from, to, pathNow = to, sizeBefore = 1000, sizeNow = 1000))
+    }
+
+    @Test
+    fun `a file whose size is unknown beforehand is still accepted when readable`() {
+        assertEquals(MoveVerdict.Moved, judgeMove(from, to, pathNow = to, sizeBefore = 0, sizeNow = 1000))
+    }
+
+    @Test
+    fun `a file that cannot be opened at the target is reverted`() {
+        assertEquals(MoveVerdict.Revert, judgeMove(from, to, pathNow = to, sizeBefore = 1000, sizeNow = null))
+    }
+
+    @Test
+    fun `a file whose size changed is reverted`() {
+        assertEquals(MoveVerdict.Revert, judgeMove(from, to, pathNow = to, sizeBefore = 1000, sizeNow = 999))
+    }
+
+    @Test
+    fun `a file that ended up somewhere else is reverted`() {
+        assertEquals(MoveVerdict.Revert, judgeMove(from, to, pathNow = "DCIM/other/", sizeBefore = 1000, sizeNow = 1000))
+    }
+
+    @Test
+    fun `a file that did not move needs no revert`() {
+        assertEquals(MoveVerdict.Unchanged, judgeMove(from, to, pathNow = from, sizeBefore = 1000, sizeNow = 1000))
+        assertEquals(MoveVerdict.Unchanged, judgeMove(from, to, pathNow = null, sizeBefore = 1000, sizeNow = null))
     }
 }

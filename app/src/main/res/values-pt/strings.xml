@@ -10,11 +10,13 @@
 
     <plurals name="status_done">
         <item quantity="one">Concluído: %d arquivo movido</item>
+        <item quantity="many">Concluído: %d de arquivos movidos</item>
         <item quantity="other">Concluído: %d arquivos movidos</item>
     </plurals>
 
     <plurals name="status_done_some_skipped">
         <item quantity="one">Concluído: %d arquivo movido (alguns ignorados)</item>
+        <item quantity="many">Concluído: %d de arquivos movidos (alguns ignorados)</item>
         <item quantity="other">Concluído: %d arquivos movidos (alguns ignorados)</item>
     </plurals>
 </resources>

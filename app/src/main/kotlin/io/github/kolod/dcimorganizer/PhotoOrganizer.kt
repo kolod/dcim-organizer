@@ -1,122 +1,183 @@
 package io.github.kolod.dcimorganizer
 
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import android.provider.MediaStore.Files.FileColumns as F
+import androidx.exifinterface.media.ExifInterface
 import java.util.Calendar
-import java.util.Locale
-import java.util.TimeZone
 
-class PhotoOrganizer(private val context: Context) {
+/**
+ * Moves every photo and video under `DCIM/` into `DCIM/<year>/<MM>/` by updating its
+ * `RELATIVE_PATH` through MediaStore.
+ *
+ * Safety rules, in order of importance:
+ *  1. A file is never overwritten: if the target already holds a file with the same name, the
+ *     source stays where it is.
+ *  2. After every update the new state is read back; if the file is not at the target or is not
+ *     readable at its old size, the update is reverted. A file is moved successfully or stays.
+ *  3. Nothing is ever deleted or rewritten; only the folder column changes.
+ */
+class PhotoOrganizer(private val context: Context) : Organizer {
 
-    /**
-     * Outcome of an organize pass.
-     *
-     * @property movedCount number of files successfully relocated via MediaStore.
-     * @property pendingPermissionUris files the app isn't allowed to modify. The caller should
-     *   hand these to [MediaStore.createWriteRequest] to get the user to grant write access in
-     *   a single system dialog, then call [organize] again.
-     */
-    data class OrganizeResult(
-        val movedCount: Int,
-        val pendingPermissionUris: List<Uri>
+    private class Row(
+        val id: Long,
+        val volume: String,
+        val name: String,
+        val path: String,
+        val dateTakenMs: Long,
+        val dateModifiedMs: Long,
+        val mime: String,
+        val size: Long,
     )
 
-    fun organize(): OrganizeResult {
-        var count = 0
-        val pendingUris = mutableListOf<Uri>()
+    override fun organize(): OrganizeResult {
+        val resolver = context.contentResolver
+        var moved = 0
+        var skipped = 0
+        var failed = 0
+        val pending = mutableListOf<Uri>()
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
 
-        val projection = arrayOf(
-            MediaStore.Files.FileColumns._ID,
-            MediaStore.Files.FileColumns.RELATIVE_PATH,
-            MediaStore.Files.FileColumns.DATE_TAKEN,
-            MediaStore.Files.FileColumns.DATE_MODIFIED,
-            MediaStore.Files.FileColumns.MIME_TYPE
-        )
-        val selection = "${MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?"
-        val selectionArgs = arrayOf("DCIM/%")
+        // Read everything first: updating rows while a cursor is open can skip or repeat rows.
+        for (row in listMedia(resolver)) {
+            val exif = if (row.mime.startsWith("image/")) readExifDate(resolver, row, currentYear) else null
+            val target = resolveTargetRelativePath(exif, row.dateTakenMs, row.dateModifiedMs)
+            if (row.path == target) continue
 
-        val queryUri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        val cursor = context.contentResolver.query(
-            queryUri, projection, selection, selectionArgs,
-            "${MediaStore.Files.FileColumns.DATE_TAKEN} ASC"
-        ) ?: return OrganizeResult(0, emptyList())
-
-        cursor.use {
-            val idCol = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
-            val pathCol = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns.RELATIVE_PATH)
-            val dateTakenCol = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
-            val dateModCol = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
-            val mimeCol = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
-
-            while (it.moveToNext()) {
-                val id = it.getLong(idCol)
-                val relativePath = it.getString(pathCol) ?: continue
-                val dateTakenMs = if (!it.isNull(dateTakenCol)) it.getLong(dateTakenCol) else 0L
-                val dateModMs = it.getLong(dateModCol) * 1000L
-                val mimeType = it.getString(mimeCol)
-
-                if (!isMediaMime(mimeType)) continue
-
-                val targetRelativePath = computeTargetRelativePath(dateTakenMs, dateModMs)
-
-                if (relativePath == targetRelativePath) continue
-
-                val uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL, id)
-                val values = ContentValues().apply {
-                    put(MediaStore.Files.FileColumns.RELATIVE_PATH, targetRelativePath)
+            if (targetHasName(resolver, row, target)) {
+                skipped++
+                continue
+            }
+            val uri = MediaStore.Files.getContentUri(row.volume, row.id)
+            try {
+                when (move(resolver, row, uri, target)) {
+                    MoveVerdict.Moved -> moved++
+                    MoveVerdict.Unchanged, MoveVerdict.Revert -> failed++
                 }
-                try {
-                    val updated = context.contentResolver.update(uri, values, null, null)
-                    if (updated > 0) count++
-                } catch (e: SecurityException) {
-                    // App lacks write access to this file (owned by another app).
-                    // Collect it so the caller can request permission in one batch dialog.
-                    pendingUris.add(uri)
-                } catch (e: Exception) {
-                    // Some files may simply not be moveable — skip them.
-                }
+            } catch (_: SecurityException) {
+                // No write access to a file owned by another app: ask for all of them in one dialog.
+                pending += uri
+            } catch (_: Exception) {
+                failed++
             }
         }
-        return OrganizeResult(count, pendingUris)
+        return OrganizeResult(moved, pending, skipped, failed)
     }
 
-    companion object {
-        /**
-         * Picks the best available timestamp and turns it into the `DCIM/<year>/<MM>/` target
-         * that [organize] moves files to. `dateTakenMs` wins if it's positive; otherwise
-         * `dateModifiedMs` is used. The month is zero-padded.
-         *
-         * Exposed for unit testing and intentionally pure — no Android framework dependencies
-         * beyond [Calendar].
-         *
-         * @param dateTakenMs `MediaStore.Files.FileColumns.DATE_TAKEN` in milliseconds (0 if
-         *   unknown).
-         * @param dateModifiedMs `MediaStore.Files.FileColumns.DATE_MODIFIED` in milliseconds
-         *   (already multiplied up from the seconds MediaStore stores).
-         * @param timeZone the zone used to split the timestamp into year/month. Defaults to
-         *   the device default, matching the runtime behavior.
-         */
-        fun computeTargetRelativePath(
-            dateTakenMs: Long,
-            dateModifiedMs: Long,
-            timeZone: TimeZone = TimeZone.getDefault()
-        ): String {
-            val dateMs = if (dateTakenMs > 0) dateTakenMs else dateModifiedMs
-            val cal = Calendar.getInstance(timeZone).apply { timeInMillis = dateMs }
-            val year = cal.get(Calendar.YEAR)
-            val month = String.format(Locale.US, "%02d", cal.get(Calendar.MONTH) + 1)
-            return "DCIM/$year/$month/"
+    private fun listMedia(resolver: ContentResolver): List<Row> {
+        val projection = arrayOf(
+            F._ID, F.VOLUME_NAME, F.DISPLAY_NAME, F.RELATIVE_PATH,
+            F.DATE_TAKEN, F.DATE_MODIFIED, F.MIME_TYPE, F.SIZE,
+        )
+        val rows = mutableListOf<Row>()
+        resolver.query(
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            projection,
+            "${F.RELATIVE_PATH} LIKE ?",
+            arrayOf("DCIM/%"),
+            "${F.DATE_TAKEN} ASC",
+        )?.use { c ->
+            val id = c.getColumnIndexOrThrow(F._ID)
+            val volume = c.getColumnIndexOrThrow(F.VOLUME_NAME)
+            val name = c.getColumnIndexOrThrow(F.DISPLAY_NAME)
+            val path = c.getColumnIndexOrThrow(F.RELATIVE_PATH)
+            val taken = c.getColumnIndexOrThrow(F.DATE_TAKEN)
+            val modified = c.getColumnIndexOrThrow(F.DATE_MODIFIED)
+            val mime = c.getColumnIndexOrThrow(F.MIME_TYPE)
+            val size = c.getColumnIndexOrThrow(F.SIZE)
+            while (c.moveToNext()) {
+                val mimeType = c.getString(mime)
+                if (!isMediaMime(mimeType)) continue
+                rows += Row(
+                    id = c.getLong(id),
+                    volume = c.getString(volume) ?: MediaStore.VOLUME_EXTERNAL_PRIMARY,
+                    name = c.getString(name) ?: continue,
+                    path = c.getString(path) ?: continue,
+                    dateTakenMs = if (c.isNull(taken)) 0L else c.getLong(taken),
+                    dateModifiedMs = c.getLong(modified) * 1000L,
+                    mime = mimeType,
+                    size = if (c.isNull(size)) 0L else c.getLong(size),
+                )
+            }
         }
+        return rows
+    }
 
-        /**
-         * True if this MIME type identifies a file we should try to organize — images and
-         * videos only. Null, blank, or non-media types are filtered out.
-         */
-        fun isMediaMime(mimeType: String?): Boolean {
-            if (mimeType.isNullOrEmpty()) return false
-            return mimeType.startsWith("image/") || mimeType.startsWith("video/")
+    /** The EXIF shoot date of an image, or null when it has none or cannot be read. */
+    private fun readExifDate(resolver: ContentResolver, row: Row, currentYear: Int): YearMonth? {
+        if (!ExifInterface.isSupportedMimeType(row.mime)) return null
+        return try {
+            val uri = MediaStore.Files.getContentUri(row.volume, row.id)
+            resolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                parseExifYearMonth(exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL), currentYear)
+                    ?: parseExifYearMonth(exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED), currentYear)
+            }
+        } catch (_: Exception) {
+            null // Unreadable EXIF is not an error: MediaStore dates are the fallback.
         }
     }
+
+    /** True if the target already holds this name. A failed lookup counts as "yes": leave the file. */
+    private fun targetHasName(resolver: ContentResolver, row: Row, target: String): Boolean {
+        return try {
+            resolver.query(
+                MediaStore.Files.getContentUri(row.volume),
+                arrayOf(F._ID),
+                "${F.RELATIVE_PATH} = ? AND ${F.DISPLAY_NAME} = ?",
+                arrayOf(target, row.name),
+                null,
+            )?.use { it.count > 0 } ?: true
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /** Moves one file, verifies the result and reverts when it cannot be trusted. */
+    private fun move(resolver: ContentResolver, row: Row, uri: Uri, target: String): MoveVerdict {
+        var updateError: Exception? = null
+        try {
+            resolver.update(uri, ContentValues().apply { put(F.RELATIVE_PATH, target) }, null, null)
+        } catch (e: SecurityException) {
+            throw e // Nothing was changed; the caller asks for write access.
+        } catch (e: Exception) {
+            updateError = e // The update may have half-happened: judge by what is really there.
+        }
+
+        val verdict = judgeMove(
+            originalPath = row.path,
+            targetPath = target,
+            pathNow = currentPath(resolver, uri),
+            sizeBefore = row.size,
+            sizeNow = openedSize(resolver, uri),
+        )
+        if (verdict == MoveVerdict.Revert) {
+            val reverted = try {
+                resolver.update(uri, ContentValues().apply { put(F.RELATIVE_PATH, row.path) }, null, null) > 0
+            } catch (_: Exception) {
+                false
+            }
+            if (!reverted) throw IllegalStateException("could not restore ${row.name}", updateError)
+        }
+        return verdict
+    }
+
+    private fun currentPath(resolver: ContentResolver, uri: Uri): String? =
+        try {
+            resolver.query(uri, arrayOf(MediaStore.Files.FileColumns.RELATIVE_PATH), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } catch (_: Exception) {
+            null
+        }
+
+    /** Size of the file when opened through MediaStore, null if it cannot be opened. */
+    private fun openedSize(resolver: ContentResolver, uri: Uri): Long? =
+        try {
+            resolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+        } catch (_: Exception) {
+            null
+        }
 }
