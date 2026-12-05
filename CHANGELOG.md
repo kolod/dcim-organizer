@@ -6,6 +6,10 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- New app icon: a folder holding a photo, replacing the default Android Studio robot. It is a vector adaptive icon with a monochrome layer for themed icons; the raster launcher images are gone.
+
 ## [0.1.1] - 2026-12-05
 
 ### Fixed
