@@ -46,8 +46,13 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(state.writeRequest) {
                     val uris = state.writeRequest ?: return@LaunchedEffect
                     viewModel.writeRequestShown()
-                    val pendingIntent = MediaStore.createWriteRequest(contentResolver, uris)
-                    writeDialog.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                    try {
+                        val pendingIntent = MediaStore.createWriteRequest(contentResolver, uris)
+                        writeDialog.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                    } catch (_: Exception) {
+                        // The system refused the request: those files simply stay where they are.
+                        viewModel.onWriteRequestResult(granted = false)
+                    }
                 }
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->

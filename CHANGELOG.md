@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
+### Fixed
+
+- The app crashed when some photos belonged to other apps and needed write access ("All requested items must be Media items"). The write request now gets images or video URIs, and a refused request no longer crashes the app: those files stay where they are.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

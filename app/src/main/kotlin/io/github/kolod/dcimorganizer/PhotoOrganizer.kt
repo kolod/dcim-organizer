@@ -31,7 +31,16 @@ class PhotoOrganizer(private val context: Context) : Organizer {
         val dateModifiedMs: Long,
         val mime: String,
         val size: Long,
-    )
+    ) {
+        /**
+         * The row as an images or video item. `MediaStore.createWriteRequest` accepts only these
+         * (a `Files` URI makes it throw "All requested items must be Media items"), and an update
+         * through them is the same move.
+         */
+        fun uri(): Uri =
+            if (mime.startsWith("image/")) MediaStore.Images.Media.getContentUri(volume, id)
+            else MediaStore.Video.Media.getContentUri(volume, id)
+    }
 
     override fun organize(): OrganizeResult {
         val resolver = context.contentResolver
@@ -51,7 +60,7 @@ class PhotoOrganizer(private val context: Context) : Organizer {
                 skipped++
                 continue
             }
-            val uri = MediaStore.Files.getContentUri(row.volume, row.id)
+            val uri = row.uri()
             try {
                 when (move(resolver, row, uri, target)) {
                     MoveVerdict.Moved -> moved++
@@ -110,7 +119,7 @@ class PhotoOrganizer(private val context: Context) : Organizer {
     private fun readExifDate(resolver: ContentResolver, row: Row, currentYear: Int): YearMonth? {
         if (!ExifInterface.isSupportedMimeType(row.mime)) return null
         return try {
-            val uri = MediaStore.Files.getContentUri(row.volume, row.id)
+            val uri = row.uri()
             resolver.openInputStream(uri)?.use { stream ->
                 val exif = ExifInterface(stream)
                 parseExifYearMonth(exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL), currentYear)
