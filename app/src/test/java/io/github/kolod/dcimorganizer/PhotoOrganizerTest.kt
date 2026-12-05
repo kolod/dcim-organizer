@@ -1,7 +1,7 @@
-package com.kolod.dcimorganizer
+package io.github.kolod.dcimorganizer
 
-import com.kolod.dcimorganizer.PhotoOrganizer.Companion.computeTargetRelativePath
-import com.kolod.dcimorganizer.PhotoOrganizer.Companion.isMediaMime
+import io.github.kolod.dcimorganizer.PhotoOrganizer.Companion.computeTargetRelativePath
+import io.github.kolod.dcimorganizer.PhotoOrganizer.Companion.isMediaMime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

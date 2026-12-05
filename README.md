@@ -46,14 +46,14 @@ If the user denies the read permissions, the app reports that reads are required
 Run a single unit test class:
 
 ```
-./gradlew test --tests "com.kolod.dcimorganizer.PhotoOrganizerTest"
+./gradlew test --tests "io.github.kolod.dcimorganizer.PhotoOrganizerTest"
 ```
 
 ## Project layout
 
-- `app/src/main/kotlin/com/kolod/dcimorganizer/MainActivity.kt` — Jetpack Compose UI. Hosts the `OrganizeScreen` composable, the runtime-permission launcher, and the `StartIntentSenderForResult` launcher that drives the MediaStore write-request dialog.
-- `app/src/main/kotlin/com/kolod/dcimorganizer/PhotoOrganizer.kt` — Core logic. Single `organize()` method that queries MediaStore, computes target `RELATIVE_PATH`s, issues the update, and returns an `OrganizeResult(movedCount, pendingPermissionUris)`.
-- `app/src/main/kotlin/com/kolod/dcimorganizer/ui/theme/` — Compose theme (Material 3).
+- `app/src/main/kotlin/io/github/kolod/dcimorganizer/MainActivity.kt` — Jetpack Compose UI. Hosts the `OrganizeScreen` composable, the runtime-permission launcher, and the `StartIntentSenderForResult` launcher that drives the MediaStore write-request dialog.
+- `app/src/main/kotlin/io/github/kolod/dcimorganizer/PhotoOrganizer.kt` — Core logic. Single `organize()` method that queries MediaStore, computes target `RELATIVE_PATH`s, issues the update, and returns an `OrganizeResult(movedCount, pendingPermissionUris)`.
+- `app/src/main/kotlin/io/github/kolod/dcimorganizer/ui/theme/` — Compose theme (Material 3).
 - `app/src/main/AndroidManifest.xml` — declares only the two `READ_MEDIA_*` permissions.
 
 ## How the two-pass flow works

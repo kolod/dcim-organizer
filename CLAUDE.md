@@ -21,7 +21,7 @@ Run instrumented tests (requires connected device/emulator):
 
 Run a single unit test class:
 ```
-./gradlew test --tests "com.kolod.dcimorganizer.PhotoOrganizerTest"
+./gradlew test --tests "io.github.kolod.dcimorganizer.PhotoOrganizerTest"
 ```
 
 ## Architecture

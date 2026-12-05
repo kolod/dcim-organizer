@@ -1,4 +1,4 @@
-package com.kolod.dcimorganizer.ui.theme
+package io.github.kolod.dcimorganizer.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
